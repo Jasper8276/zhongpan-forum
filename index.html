@@ -1,0 +1,236 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>众判广场</title>
+  <meta name="description" content="简洁的小红书式买不买社区论坛：发帖求助、大众投票、老判官二选一判词与评论区中立小结。" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <!-- 顶部导航（桌面单行极简 / 手机双层清爽） -->
+  <header class="topbar">
+    <div class="topbar-inner">
+      <button type="button" class="brand-btn" id="btnResetHome" aria-label="回到首页">
+        <span class="brand-seal" aria-hidden="true">众判</span>
+        <span class="brand-title">众判广场</span>
+      </button>
+
+      <div class="search-wrap">
+        <svg class="search-icon" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+          <circle cx="11" cy="11" r="7" />
+          <path d="M20 20l-3.5-3.5" stroke-linecap="round" />
+        </svg>
+        <input type="search" id="searchInput" class="search-input" placeholder="搜商品、型号或帖子" aria-label="搜索帖子" />
+      </div>
+
+      <div class="topbar-actions">
+        <button type="button" class="btn-compose desktop-only" id="btnOpenComposer">＋ 发帖</button>
+        <div class="menu-wrap">
+          <button type="button" class="icon-btn" id="btnToggleMenu" aria-haspopup="true" aria-expanded="false" aria-label="更多选项">⋯</button>
+          <div class="dropdown-menu" id="moreMenu" role="menu" hidden>
+            <button type="button" role="menuitem" id="btnOpenPrompt">规则提示词</button>
+            <button type="button" role="menuitem" id="btnOpenSettings">
+              <span>判官设置</span>
+              <span class="menu-sub" id="engineStatusLabel">离线</span>
+            </button>
+            <button type="button" role="menuitem" id="btnResetDemo">重置演示帖</button>
+            <a role="menuitem" href="tests.html" class="menu-link">规则自检</a>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 单行简洁分类 + 排序 -->
+    <div class="filter-bar">
+      <div class="filter-bar-inner">
+        <div class="cat-chips" id="categoryChips" role="tablist" aria-label="分类"></div>
+        <select id="sortSelect" class="sort-select" aria-label="排序筛选">
+          <option value="latest">最新</option>
+          <option value="hot">最热</option>
+          <option value="buy">仅准买</option>
+          <option value="nobuy">仅暂止</option>
+        </select>
+      </div>
+    </div>
+  </header>
+
+  <!-- 瀑布流广场 -->
+  <main class="feed-main">
+    <section class="masonry-grid" id="masonryGrid" aria-label="纠结帖列表"></section>
+
+    <div class="feed-empty" id="feedEmpty" hidden>
+      <p>没找到相关帖子</p>
+      <button type="button" class="btn-compose" id="btnEmptyCompose">＋ 发一个</button>
+    </div>
+  </main>
+
+  <!-- 手机端悬浮发帖按钮 -->
+  <button type="button" class="mobile-fab" id="btnMobileFab" aria-label="发个纠结帖">
+    <span aria-hidden="true">＋</span>
+    <span>发帖</span>
+  </button>
+
+  <!-- 遮罩 -->
+  <div class="backdrop" id="modalBackdrop" hidden></div>
+
+  <!-- 帖子详情（电脑双栏弹窗 / 手机全屏流畅阅读） -->
+  <article class="post-modal" id="postModal" role="dialog" aria-modal="true" aria-labelledby="postModalTitle" hidden>
+    <div class="mobile-modal-bar">
+      <button type="button" class="bar-back-btn" data-close="postModal" aria-label="返回广场">‹ 返回</button>
+      <span class="bar-cat" id="mobilePostCat">详情</span>
+      <span class="bar-spacer"></span>
+    </div>
+    <button type="button" class="modal-float-close desktop-only" data-close="postModal" aria-label="关闭">×</button>
+
+    <div class="post-modal-split">
+      <div class="post-pane-left" id="postPaneLeft"></div>
+      <div class="post-pane-right" id="postPaneRight"></div>
+    </div>
+  </article>
+
+  <!-- 极简发帖器 -->
+  <div class="modal composer-modal" id="composerModal" role="dialog" aria-modal="true" aria-labelledby="composerTitle" hidden>
+    <div class="modal-head">
+      <button type="button" class="text-btn" data-close="composerModal">取消</button>
+      <h2 id="composerTitle">发个纠结帖</h2>
+      <button type="submit" form="composerForm" class="btn-compose btn-compose-sm">发布</button>
+    </div>
+
+    <form class="composer-body" id="composerForm">
+      <!-- 封面：可选传图 + 简洁色块 -->
+      <div class="composer-cover-row">
+        <label class="upload-box" for="cPhotoInput">
+          <input type="file" id="cPhotoInput" accept="image/*" hidden />
+          <img id="cPhotoPreview" class="upload-preview" alt="图片预览" hidden />
+          <div class="upload-placeholder" id="uploadPlaceholder">
+            <span class="upload-plus">＋</span>
+            <span>加图</span>
+          </div>
+          <button type="button" class="upload-remove" id="btnRemovePhoto" hidden aria-label="移除图片">×</button>
+        </label>
+
+        <div class="composer-side-fields">
+          <input id="cTitle" type="text" class="clean-input" maxlength="40" placeholder="标题（选填，留空自动生成）" />
+          <div class="two-col">
+            <select id="cCategory" class="clean-input" aria-label="分类"></select>
+            <input id="cAuthor" type="text" class="clean-input" maxlength="14" placeholder="昵称" aria-label="昵称" />
+          </div>
+          <div class="swatch-row" id="themeSwatches" aria-label="无图封面配色"></div>
+        </div>
+      </div>
+
+      <div class="composer-text-wrap">
+        <textarea id="cContent" rows="5" required placeholder="想买什么、多少钱、在纠结什么？&#10;例如：看中一款降噪耳机 1299 元，每天地铁用，预算内不用分期，可退换……"></textarea>
+        <div class="composer-status-row">
+          <span id="cLiveExtract" class="quiet-hint"></span>
+          <span id="cSecurityHint" class="security-hint" hidden></span>
+        </div>
+      </div>
+
+      <!-- 更多细节全部折叠，不打扰日常发帖 -->
+      <details class="quiet-details">
+        <summary>更多细节（可选）</summary>
+        <div class="details-inner">
+          <div class="emoji-row" id="emojiSwatches" aria-label="无图图标"></div>
+          <div class="details-grid">
+            <input id="cItemName" type="text" class="clean-input" placeholder="明确型号（没写留空）" />
+            <div class="price-row">
+              <input id="cPrice" type="number" class="clean-input" min="0" step="0.01" placeholder="价格" />
+              <select id="cCurrency" class="clean-input" aria-label="币种">
+                <option value="CNY">CNY</option>
+                <option value="USD">USD</option>
+                <option value="HKD">HKD</option>
+                <option value="EUR">EUR</option>
+                <option value="GBP">GBP</option>
+                <option value="JPY">JPY</option>
+                <option value="TWD">TWD</option>
+              </select>
+            </div>
+            <select id="cPayment" class="clean-input" aria-label="付款方式">
+              <option value="unknown">付款未说明</option>
+              <option value="full">预算内全款</option>
+              <option value="installment">需分期 / 借贷</option>
+            </select>
+            <select id="cUrgency" class="clean-input" aria-label="时间紧迫性">
+              <option value="none">无急用</option>
+              <option value="real">真实急用</option>
+              <option value="marketing">营销催促</option>
+            </select>
+            <input id="cSubstitute" type="text" class="clean-input span-2" placeholder="现有替代品（如：旧的还能用）" />
+            <label class="checkbox-row span-2">
+              <input id="cTrial" type="checkbox" />
+              <span>可试穿 / 7天无理由 / 运费险</span>
+            </label>
+          </div>
+        </div>
+      </details>
+    </form>
+  </div>
+
+  <!-- 规则提示词弹窗 -->
+  <div class="modal" id="promptModal" role="dialog" aria-modal="true" aria-labelledby="promptTitle" hidden>
+    <div class="modal-head">
+      <h2 id="promptTitle">规则提示词</h2>
+      <div class="head-actions">
+        <button type="button" class="tool-btn tool-btn-accent" id="btnCopyPrompt">复制</button>
+        <button type="button" class="icon-close" data-close="promptModal" aria-label="关闭">×</button>
+      </div>
+    </div>
+    <div class="modal-body">
+      <pre class="prompt-pre" id="promptText"></pre>
+    </div>
+  </div>
+
+  <!-- 判官设置弹窗 -->
+  <div class="modal settings-modal" id="settingsModal" role="dialog" aria-modal="true" aria-labelledby="settingsTitle" hidden>
+    <div class="modal-head">
+      <h2 id="settingsTitle">判官设置</h2>
+      <button type="button" class="icon-close" data-close="settingsModal" aria-label="关闭">×</button>
+    </div>
+    <div class="modal-body">
+      <div class="engine-options">
+        <label class="engine-radio">
+          <input type="radio" name="engineMode" value="local" checked />
+          <div>
+            <strong>内置离线判官</strong>
+            <p>默认启用，零配置，断网可用。</p>
+          </div>
+        </label>
+        <label class="engine-radio">
+          <input type="radio" name="engineMode" value="llm" />
+          <div>
+            <strong>外部 AI 接口（可选）</strong>
+            <p>接入 OpenAI 兼容或 Gemini 接口复判。</p>
+          </div>
+        </label>
+      </div>
+
+      <div class="llm-fields" id="llmFields" hidden>
+        <select id="llmProvider" class="clean-input" aria-label="接口协议">
+          <option value="openai">OpenAI 兼容</option>
+          <option value="gemini">Google Gemini</option>
+        </select>
+        <input id="llmEndpoint" type="url" class="clean-input" placeholder="接口地址 https://api.openai.com/v1" />
+        <input id="llmModel" type="text" class="clean-input" placeholder="模型名（如 gpt-4o-mini）" />
+        <input id="llmApiKey" type="password" class="clean-input" placeholder="API Key（仅存本机浏览器）" autocomplete="off" />
+      </div>
+
+      <div class="modal-footer">
+        <button type="button" class="btn-ghost" id="btnResetSettings">恢复默认</button>
+        <button type="button" class="btn-primary-sm" id="btnSaveSettings">保存</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+
+  <script src="prompts.js"></script>
+  <script src="presets.js"></script>
+  <script src="engine.js"></script>
+  <script src="poster.js"></script>
+  <script src="forum-data.js"></script>
+  <script src="forum-media.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
