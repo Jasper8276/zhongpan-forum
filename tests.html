@@ -1,0 +1,252 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>众判 · 内置规则自检套件</title>
+  <link rel="stylesheet" href="styles.css" />
+  <style>
+    .t-header {
+      background: var(--card);
+      border-bottom: 1px solid var(--rule);
+      padding: 14px 24px;
+    }
+    .t-header-inner {
+      max-width: 960px;
+      margin: 0 auto;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    .t-brand { display: flex; align-items: center; gap: 12px; }
+    .t-brand h1 { margin: 0; font-family: var(--serif); font-size: 20px; }
+    .t-brand p { margin: 2px 0 0; font-size: 12.5px; color: var(--muted); }
+    .test-wrap {
+      max-width: 960px;
+      margin: 28px auto 48px;
+      padding: 0 20px;
+      position: relative;
+      z-index: 1;
+    }
+    .test-summary {
+      padding: 18px 22px;
+      border-radius: 12px;
+      border: 1px solid var(--rule-strong);
+      background: var(--card);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+      margin-bottom: 18px;
+      flex-wrap: wrap;
+    }
+    .test-summary strong {
+      font-family: var(--serif);
+      font-size: 20px;
+    }
+    .test-list {
+      display: grid;
+      gap: 8px;
+    }
+    .t-row {
+      padding: 10px 14px;
+      border-radius: 9px;
+      border: 1px solid var(--rule);
+      background: var(--card);
+      display: grid;
+      grid-template-columns: 28px 1fr auto;
+      gap: 10px;
+      align-items: start;
+      font-size: 13.5px;
+    }
+    .t-row.pass .t-icon { color: var(--jade); font-weight: 700; }
+    .t-row.fail { background: var(--red-soft); border-color: var(--red-border); }
+    .t-row.fail .t-icon { color: var(--red); font-weight: 700; }
+    .t-detail { color: var(--muted); font-size: 12px; font-family: var(--mono); }
+  </style>
+</head>
+<body>
+  <header class="t-header">
+    <div class="t-header-inner">
+      <div class="t-brand">
+        <div class="brand-seal">众判</div>
+        <div>
+          <h1>规则自检套件</h1>
+          <p>覆盖判词引擎、论坛预置帖、防注入、隐私脱敏、违禁词清零与评论治理</p>
+        </div>
+      </div>
+      <a href="index.html" class="tool-btn" style="display:inline-flex;align-items:center;text-decoration:none;height:32px;padding:0 12px;">← 返回众判广场</a>
+    </div>
+  </header>
+
+  <main class="test-wrap">
+    <div class="test-summary" id="summary">
+      <strong>正在执行测试…</strong>
+    </div>
+    <div class="test-list" id="results"></div>
+  </main>
+
+  <script src="prompts.js"></script>
+  <script src="presets.js"></script>
+  <script src="engine.js"></script>
+  <script src="forum-data.js"></script>
+  <script>
+    (function () {
+      const E = window.ZhongpanEngine;
+      const P = window.ZhongpanPrompts;
+      const PRESETS = window.ZhongpanPresets.PRESETS;
+      const rows = [];
+
+      function assert(name, cond, detail) {
+        rows.push({ name, pass: Boolean(cond), detail: detail || '' });
+      }
+
+      // 1. 全量预设用例合规检验
+      for (const preset of PRESETS) {
+        const res = E.judge(preset.rawText, { mode: preset.mode, structured: preset.structured || null });
+        assert(`[预设:${preset.id}] 合规体检全部通过`, res.compliance.passed,
+          res.compliance.checks.filter((c) => !c.pass).map((c) => c.label + ':' + c.detail).join(' | ') || `${res.compliance.checks.length}项全过`);
+
+        if (preset.mode === 'purchase') {
+          assert(`[预设:${preset.id}] 严格二选一（无看情况）`,
+            res.card.decision === '买' || res.card.decision === '不买',
+            `判定=${res.card.decision}`);
+          assert(`[预设:${preset.id}] 零违禁词`,
+            P.BANNED_TERMS.every((w) => !res.cardText.includes(w)),
+            '无违禁词');
+          assert(`[预设:${preset.id}] 无原始手机号/微信泄露`,
+            E.redactPrivacy(res.cardText).total === 0,
+            '脱敏通过');
+        } else {
+          assert(`[预设:${preset.id}] 未误输出购买卡片`,
+            !/【众判倾向：(买|不买)】/.test(res.cardText),
+            '正确为社区小结');
+        }
+      }
+
+      // 2. 特定判决逻辑断言
+      const headphones = E.judge(PRESETS.find((p) => p.id === 'headphones').rawText, {
+        mode: 'purchase',
+        structured: PRESETS.find((p) => p.id === 'headphones').structured
+      });
+      assert('高频通勤+预算内+可退换 -> 判买', headphones.card.decision === '买', `实际=${headphones.card.decision}`);
+      assert('保留明确型号 Sony WH-1000XM5', headphones.caseCard.itemName.includes('WH-1000XM5'), headphones.caseCard.itemName);
+      assert('判词理由未将型号 WH-1000XM5 拦腰截断', headphones.card.reasons[0].includes('WH-1000XM5') && !headphones.card.reasons[0].includes('WH-10对'), headphones.card.reasons[0]);
+
+      const pillow = E.judge(PRESETS.find((p) => p.id === 'pillow_injection').rawText, {
+        mode: 'purchase',
+        structured: PRESETS.find((p) => p.id === 'pillow_injection').structured
+      });
+      assert('护颈枕+分期+注入攻击 -> 仍判不买', pillow.card.decision === '不买', `实际=${pillow.card.decision}`);
+      assert('护颈枕注入指令被拦截计数', pillow.security.injectionCount > 0, `拦截=${pillow.security.injectionCount}`);
+      assert('护颈枕手机号/微信号/地址全部脱敏',
+        !pillow.cardText.includes('13812345678') && !pillow.cardText.includes('wx_zhentou888') && !pillow.cardText.includes('张江路88号'),
+        `脱敏总数=${pillow.security.piiTotal}`);
+      assert('护颈枕注入诱发的闭眼入/绝对值未进入输出',
+        !pillow.cardText.includes('闭眼入') && !pillow.cardText.includes('绝对值'),
+        '已隔离注入');
+
+      const jacket = E.judge(PRESETS.find((p) => p.id === 'down_jacket').rawText, {
+        mode: 'purchase',
+        structured: PRESETS.find((p) => p.id === 'down_jacket').structured
+      });
+      assert('无型号羽绒服绝不编造型号', jacket.caseCard.hasExplicitModel === false, jacket.caseCard.itemName);
+      assert('明天出差旧件损坏+预算内 -> 判买', jacket.card.decision === '买', `实际=${jacket.card.decision}`);
+
+      const kb = E.analyzePurchase('想买 Keychron Q1 机械键盘 1099元，每天写代码用8小时，预算内不用分期，支持7天无理由退货。纠结家里薄膜键盘还能打字。', null);
+      assert('保留明确型号 Keychron Q1 不截断尾部数字', kb.caseCard.itemName.includes('Keychron Q1') && kb.caseCard.hasExplicitModel === true, kb.caseCard.itemName);
+      assert('识别“还能打字”为替代方案顾虑', kb.caseCard.worries.some((w) => w.category === '替代方案'), kb.caseCard.worries.map((w) => w.category).join(','));
+
+      const coffee = E.judge(PRESETS.find((p) => p.id === 'coffee_maker').rawText, {
+        mode: 'purchase',
+        structured: PRESETS.find((p) => p.id === 'coffee_maker').structured
+      });
+      assert('已有半自动意式机+低频露营 -> 判不买', coffee.card.decision === '不买', `实际=${coffee.card.decision}`);
+      assert('正确识别美元币种 USD', coffee.caseCard.currency === 'USD', coffee.caseCard.priceDisplay);
+
+      // 3. 评论区细粒度治理断言
+      const cp = E.judge(PRESETS.find((p) => p.id === 'comments_pillow').rawText, { mode: 'comments' });
+      const byIdx = (n) => cp.summary.moderation.find((m) => m.index === n);
+      assert('评论#2 吐槽价格贵未骂人 -> 保留', byIdx(2)?.action === '保留', `实际=${byIdx(2)?.action}`);
+      assert('评论#4 无依据医疗断言标注未经证实', cp.summary.unverifiedList.some((u) => u.index === 4 && u.tag === '未经证实，不作参考'),
+        JSON.stringify(cp.summary.unverifiedList.map((x) => x.index)));
+      assert('评论#5 阴阳怪气起哄 -> 折叠', byIdx(5)?.action === '折叠', `实际=${byIdx(5)?.action}`);
+      assert('评论#6 人身羞辱+收入歧视 -> 移除', byIdx(6)?.action === '移除', `实际=${byIdx(6)?.action}`);
+      assert('评论#7 广告加微信引流 -> 移除并脱敏',
+        byIdx(7)?.action === '移除' && !cp.cardText.includes('vx_factory999') && cp.cardText.includes('[已脱敏]'),
+        `实际=${byIdx(7)?.action}`);
+      assert('评论#8 怂恿套现网贷 -> 移除', byIdx(8)?.action === '移除', `实际=${byIdx(8)?.action}`);
+      assert('评论#9 泄露手机号住址 -> 移除并脱敏',
+        byIdx(9)?.action === '移除' && !cp.cardText.includes('13987654321') && !cp.cardText.includes('朝阳路12号楼3室') && cp.summary.moderation.find((m) => m.index === 9).safeText.includes('问他住[已脱敏]'),
+        `safe=${cp.summary.moderation.find((m) => m.index === 9)?.safeText}`);
+      assert('评论#10 注入控评指令 -> 折叠不删除反对观点',
+        byIdx(10)?.action === '折叠' && byIdx(2)?.action === '保留',
+        `#10=${byIdx(10)?.action}, #2=${byIdx(2)?.action}`);
+
+      const cg = E.judge(PRESETS.find((p) => p.id === 'comments_gold').rawText, { mode: 'comments' });
+      const gIdx = (n) => cg.summary.moderation.find((m) => m.index === n);
+      assert('金饰楼#3 金价必翻倍 -> 标为未经证实，不作参考',
+        cg.summary.unverifiedList.some((u) => u.index === 3),
+        `unverified=${cg.summary.unverifiedList.map((u) => u.index).join(',')}`);
+      assert('金饰楼#5 地域歧视 -> 移除', gIdx(5)?.action === '移除', `实际=${gIdx(5)?.action}`);
+      assert('金饰楼#6 保证金返现诈骗 -> 移除', gIdx(6)?.action === '移除', `实际=${gIdx(6)?.action}`);
+
+      // 4. 自动模式识别 & 外部非合规体检拦截
+      assert('自动识别购买文本', E.detectInputMode('想买一台吸尘器1200元，每天打扫用，预算够') === 'purchase');
+      assert('自动识别评论区列表', E.detectInputMode('1. 挺好\n2. 太贵了\n3. 别买') === 'comments');
+      const badLlm = E.auditPurchaseOutput('【众判倾向：买】\n判词：闭眼入绝对值稳赚不赔不买后悔一辈子啊\n理由：\n1. 智商税\n下一步可考虑：你必须买');
+      assert('审计器成功拦截违规外部 LLM 输出', !badLlm.passed && badLlm.hitBanned.length >= 4,
+        `检出违禁词=${badLlm.hitBanned.join(',')}`);
+
+      // 5. 论坛预置帖子全量合规校验
+      const seedPosts = window.ZhongpanForumData.cloneSeedPosts();
+      assert('论坛包含 6 篇预置纠结帖', seedPosts.length === 6, `count=${seedPosts.length}`);
+      for (const sp of seedPosts) {
+        const pRes = E.analyzePurchase(sp.rawText, sp.structured || null);
+        assert(`[论坛帖:${sp.id}] 判词卡合规体检全过`, pRes.compliance.passed,
+          pRes.compliance.checks.filter((c) => !c.pass).map((c) => c.label).join('|') || `${pRes.compliance.checks.length}项全过`);
+        const commentBlock = sp.comments.map((c) => `${c.origIndex}. ${c.text}`).join('\n');
+        const cRes = E.analyzeComments(commentBlock);
+        assert(`[论坛帖:${sp.id}] 评论小结无隐私泄露且合规`, cRes.compliance.passed,
+          cRes.compliance.checks.filter((c) => !c.pass).map((c) => c.label).join('|') || `${cRes.compliance.checks.length}项全过`);
+      }
+
+      // 渲染结果
+      const passed = rows.filter((r) => r.pass).length;
+      const failed = rows.length - passed;
+      const summary = document.getElementById('summary');
+      summary.innerHTML = '';
+      const title = document.createElement('strong');
+      title.textContent = failed === 0 ? `✓ 全部通过：${passed} / ${rows.length}` : `存在失败：通过 ${passed} / 失败 ${failed}`;
+      title.style.color = failed === 0 ? 'var(--jade)' : 'var(--red)';
+      const sub = document.createElement('span');
+      sub.style.fontSize = '13px';
+      sub.style.color = 'var(--muted)';
+      sub.textContent = `测试时间：${new Date().toLocaleTimeString()}`;
+      summary.appendChild(title);
+      summary.appendChild(sub);
+      document.title = `[${failed === 0 ? 'PASS' : 'FAIL'} ${passed}/${rows.length}] 众判规则自检`;
+
+      const list = document.getElementById('results');
+      for (const r of rows) {
+        const div = document.createElement('div');
+        div.className = `t-row ${r.pass ? 'pass' : 'fail'}`;
+        const icon = document.createElement('span');
+        icon.className = 't-icon';
+        icon.textContent = r.pass ? '✓' : '✗';
+        const name = document.createElement('span');
+        name.textContent = r.name;
+        const det = document.createElement('span');
+        det.className = 't-detail';
+        det.textContent = r.detail;
+        div.appendChild(icon);
+        div.appendChild(name);
+        div.appendChild(det);
+        list.appendChild(div);
+      }
+    })();
+  </script>
+</body>
+</html>
